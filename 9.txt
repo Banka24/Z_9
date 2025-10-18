@@ -1,0 +1,716 @@
+-- Установка кодировки и прочих параметров (опционально)
+SET client_encoding = 'UTF8';
+
+-- 1. Таблица Country
+CREATE TABLE Country (
+    Code VARCHAR(3) PRIMARY KEY,
+    Name VARCHAR(100) NOT NULL,
+    Flag BYTEA
+);
+
+-- 2. Таблица Provider
+CREATE TABLE Provider (
+    Id BIGSERIAL PRIMARY KEY,
+    Name VARCHAR(100) NOT NULL,
+    ContactEmail VARCHAR(100),
+    ContactPhone VARCHAR(20),
+    CountryCode VARCHAR(3) NOT NULL REFERENCES Country(Code)
+);
+
+-- 3. Таблица User
+CREATE TABLE "User" (
+    Id BIGSERIAL PRIMARY KEY,
+    FirstName VARCHAR(50) NOT NULL,
+    LastName VARCHAR(50) NOT NULL,
+    Email VARCHAR(100) NOT NULL UNIQUE,
+    Phone VARCHAR(20),
+    Address TEXT
+);
+
+-- 4. Таблица Satellite
+CREATE TABLE Satellite (
+    Id BIGSERIAL PRIMARY KEY,
+    Name VARCHAR(100) NOT NULL,
+    OrbitRadius NUMERIC(10,2) NOT NULL,
+    OperationalPeriod INTERVAL,
+    CountryCode VARCHAR(3) NOT NULL REFERENCES Country(Code)
+);
+
+-- 5. Таблица TVChannel
+CREATE TABLE TVChannel (
+    Id BIGSERIAL PRIMARY KEY,
+    Name VARCHAR(100) NOT NULL,
+    Language VARCHAR(50),
+    Specification TEXT,
+    Company VARCHAR(100),
+    CountryCode VARCHAR(3) NOT NULL REFERENCES Country(Code)
+);
+
+-- 6. Таблица Broadcast
+CREATE TABLE Broadcast (
+    Id BIGSERIAL PRIMARY KEY,
+    SatelliteId BIGINT NOT NULL REFERENCES Satellite(Id),
+    ChannelId BIGINT NOT NULL REFERENCES TVChannel(Id),
+    FrequencyFrom NUMERIC(10,2) NOT NULL,
+    FrequencyTo NUMERIC(10,2) NOT NULL,
+    Bandwidth NUMERIC(6,2),
+    Modulation VARCHAR(20),
+    Encryption BOOLEAN
+);
+
+-- 7. Таблица Transponder
+CREATE TABLE Transponder (
+    Id BIGSERIAL PRIMARY KEY,
+    SatelliteId BIGINT NOT NULL REFERENCES Satellite(Id),
+    Frequency NUMERIC(10,2) NOT NULL,
+    Polarization VARCHAR(10) NOT NULL CHECK (Polarization IN ('H','V','L','R')),
+    SymbolRate NUMERIC(8,2),
+    FEC VARCHAR(10)
+);
+
+-- 8. Таблица Service
+CREATE TABLE Service (
+    Id BIGSERIAL PRIMARY KEY,
+    Name VARCHAR(100) NOT NULL,
+    Description TEXT,
+    Price NUMERIC(8,2)
+);
+
+-- 9. Таблица ChannelInService
+CREATE TABLE ChannelInService (
+    Id BIGSERIAL PRIMARY KEY,
+    ServiceId BIGINT NOT NULL REFERENCES Service(Id),
+    ChannelId BIGINT NOT NULL REFERENCES TVChannel(Id),
+    OrderNumber INTEGER
+);
+
+-- 10. Таблица Subscription
+CREATE TABLE Subscription (
+    Id BIGSERIAL PRIMARY KEY,
+    UserId BIGINT NOT NULL REFERENCES "User"(Id),
+    ServiceId BIGINT NOT NULL REFERENCES Service(Id),
+    StartDate DATE NOT NULL,
+    EndDate DATE,
+    IsActive BOOLEAN NOT NULL
+);
+
+-- 11. Таблица Receiver
+CREATE TABLE Receiver (
+    Id BIGSERIAL PRIMARY KEY,
+    Model VARCHAR(50) NOT NULL,
+    SerialNumber VARCHAR(50) NOT NULL UNIQUE,
+    MACAddress VARCHAR(17),
+    UserId BIGINT REFERENCES "User"(Id)
+);
+
+-- 12. Таблица Antenna
+CREATE TABLE Antenna (
+    Id BIGSERIAL PRIMARY KEY,
+    Type VARCHAR(50) NOT NULL,
+    Diameter NUMERIC(5,2),
+    LNBType VARCHAR(20),
+    InstallationDate DATE,
+    UserId BIGINT REFERENCES "User"(Id)
+);
+
+-- 13. Таблица SignalQuality
+CREATE TABLE SignalQuality (
+    Id BIGSERIAL PRIMARY KEY,
+    ReceiverId BIGINT NOT NULL REFERENCES Receiver(Id),
+    TransponderId BIGINT NOT NULL REFERENCES Transponder(Id),
+    Strength NUMERIC(5,2) NOT NULL CHECK (Strength BETWEEN 0 AND 100),
+    Quality NUMERIC(5,2) NOT NULL CHECK (Quality BETWEEN 0 AND 100),
+    MeasurementTime TIMESTAMP NOT NULL
+);
+
+-- 14. Таблица Contract
+CREATE TABLE Contract (
+    Id BIGSERIAL PRIMARY KEY,
+    UserId BIGINT NOT NULL REFERENCES "User"(Id),
+    ProviderId BIGINT NOT NULL REFERENCES Provider(Id),
+    ContractNumber VARCHAR(50) NOT NULL,
+    SignDate DATE NOT NULL,
+    TermMonths INTEGER
+);
+
+-- 15. Таблица Payment
+CREATE TABLE Payment (
+    Id BIGSERIAL PRIMARY KEY,
+    SubscriptionId BIGINT NOT NULL REFERENCES Subscription(Id),
+    Amount NUMERIC(8,2) NOT NULL,
+    PaymentDate DATE NOT NULL,
+    Status VARCHAR(20) NOT NULL CHECK (Status IN ('оплачено', 'просрочено', 'ожидает'))
+);
+
+-- 16. Таблица EPGEntry
+CREATE TABLE EPGEntry (
+    Id BIGSERIAL PRIMARY KEY,
+    ChannelId BIGINT NOT NULL REFERENCES TVChannel(Id),
+    StartTime TIMESTAMP NOT NULL,
+    EndTime TIMESTAMP NOT NULL,
+    Title VARCHAR(200) NOT NULL,
+    Description TEXT,
+    Genre VARCHAR(50)
+);
+
+-- 17. Таблица Recording
+CREATE TABLE Recording (
+    Id BIGSERIAL PRIMARY KEY,
+    UserId BIGINT NOT NULL REFERENCES "User"(Id),
+    EPGEntryId BIGINT NOT NULL REFERENCES EPGEntry(Id),
+    FilePath TEXT NOT NULL,
+    RecordedAt TIMESTAMP NOT NULL,
+    Duration INTERVAL
+);
+
+-- 18. Таблица Alert
+CREATE TABLE Alert (
+    Id BIGSERIAL PRIMARY KEY,
+    UserId BIGINT NOT NULL REFERENCES "User"(Id),
+    Message TEXT NOT NULL,
+    CreatedAt TIMESTAMP NOT NULL,
+    IsRead BOOLEAN NOT NULL
+);
+
+-- 19. Таблица Log
+CREATE TABLE Log (
+    Id BIGSERIAL PRIMARY KEY,
+    EventType VARCHAR(50) NOT NULL,
+    Description TEXT NOT NULL,
+    OccurredAt TIMESTAMP NOT NULL,
+    UserId BIGINT REFERENCES "User"(Id)
+);
+
+-- 20. Таблица SystemSetting
+CREATE TABLE SystemSetting (
+    Id BIGSERIAL PRIMARY KEY,
+    SettingKey VARCHAR(100) NOT NULL UNIQUE,
+    SettingValue TEXT NOT NULL,
+    Description TEXT,
+    LastModified TIMESTAMP NOT NULL
+);
+
+-- =============== ВСТАВКА ДАННЫХ =================
+
+-- Country (20+ стран)
+INSERT INTO Country (Code, Name) VALUES
+('RUS', 'Россия'),
+('USA', 'США'),
+('GBR', 'Великобритания'),
+('FRA', 'Франция'),
+('DEU', 'Германия'),
+('JPN', 'Япония'),
+('CHN', 'Китай'),
+('IND', 'Индия'),
+('BRA', 'Бразилия'),
+('CAN', 'Канада'),
+('AUS', 'Австралия'),
+('MEX', 'Мексика'),
+('KOR', 'Южная Корея'),
+('ITA', 'Италия'),
+('ESP', 'Испания'),
+('NLD', 'Нидерланды'),
+('SWE', 'Швеция'),
+('NOR', 'Норвегия'),
+('FIN', 'Финляндия'),
+('CHE', 'Швейцария'),
+('POL', 'Польша'),
+('TUR', 'Турция');
+
+-- Provider (20+ провайдеров)
+INSERT INTO Provider (Name, ContactEmail, ContactPhone, CountryCode) VALUES
+('SkyLink', 'info@skylink.ru', '+74951234567', 'RUS'),
+('Tricolor', 'support@tricolor.tv', '+78001000100', 'RUS'),
+('DirecTV', 'help@directv.com', '+18001234567', 'USA'),
+('Sky UK', 'care@sky.com', '+442071234567', 'GBR'),
+('Orange TV', 'tv@orange.fr', '+33123456789', 'FRA'),
+('Deutsche Telekom', 'tv@telekom.de', '+493012345678', 'DEU'),
+('NHK', 'info@nhk.or.jp', '+81312345678', 'JPN'),
+('CCTV', 'contact@cctv.cn', '+861012345678', 'CHN'),
+('Star TV', 'support@startv.in', '+911123456789', 'IND'),
+('Globo', 'atendimento@globo.com', '+5511912345678', 'BRA'),
+('Bell TV', 'support@bell.ca', '+14161234567', 'CAN'),
+('Foxtel', 'help@foxtel.com.au', '+61212345678', 'AUS'),
+('Televisa', 'atencion@televisa.com', '+525512345678', 'MEX'),
+('KT SkyLife', 'cs@skylife.co.kr', '+8221234567', 'KOR'),
+('Mediaset', 'info@mediaset.it', '+39021234567', 'ITA'),
+('Movistar+', 'soporte@movistar.es', '+34911234567', 'ESP'),
+('Ziggo', 'klantenservice@ziggo.nl', '+31201234567', 'NLD'),
+('TV4', 'kundtjanst@tv4.se', '+46812345678', 'SWE'),
+('NRK', 'hjelp@nrk.no', '+4721001000', 'NOR'),
+('YLE', 'asiakaspalvelu@yle.fi', '+35891234567', 'FIN'),
+('Swisscom TV', 'support@swisscom.ch', '+41441234567', 'CHE'),
+('Polsat', 'kontakt@polsat.pl', '+48221234567', 'POL'),
+('Digiturk', 'destek@digiturk.com.tr', '+902121234567', 'TUR');
+
+-- User (20+ пользователей)
+INSERT INTO "User" (FirstName, LastName, Email, Phone, Address) VALUES
+('Иван', 'Петров', 'ivan.petrov@example.com', '+79001112233', 'Москва, Тверская 1'),
+('Анна', 'Сидорова', 'anna.sidorova@example.com', '+79002223344', 'Санкт-Петербург, Невский 10'),
+('John', 'Smith', 'john.smith@example.com', '+12025550199', 'New York, 5th Ave 100'),
+('Emma', 'Watson', 'emma.w@example.com', '+442079460011', 'London, Baker St 221B'),
+('Pierre', 'Dubois', 'pierre.d@example.fr', '+33142687901', 'Paris, Rue de Rivoli 15'),
+('Hans', 'Mueller', 'hans.m@example.de', '+49309876543', 'Berlin, Unter den Linden 1'),
+('Yuki', 'Tanaka', 'yuki.t@example.jp', '+81312345678', 'Tokyo, Shibuya 1-1'),
+('Li', 'Wei', 'li.wei@example.cn', '+861012345678', 'Beijing, Wangfujing St 100'),
+('Raj', 'Kumar', 'raj.k@example.in', '+911123456789', 'Mumbai, Marine Drive 50'),
+('Carlos', 'Silva', 'carlos.s@example.br', '+5511912345678', 'São Paulo, Avenida Paulista 1000'),
+('Sarah', 'Johnson', 'sarah.j@example.ca', '+14161234567', 'Toronto, Yonge St 200'),
+('Olivia', 'Brown', 'olivia.b@example.com.au', '+61212345678', 'Sydney, George St 50'),
+('Miguel', 'Gonzalez', 'miguel.g@example.mx', '+525512345678', 'Mexico City, Paseo de la Reforma 300'),
+('Ji-hoon', 'Kim', 'jihoon.k@example.kr', '+8221234567', 'Seoul, Gangnam-daero 400'),
+('Marco', 'Rossi', 'marco.r@example.it', '+39021234567', 'Rome, Via del Corso 200'),
+('Sofia', 'Garcia', 'sofia.g@example.es', '+34911234567', 'Madrid, Gran Vía 30'),
+('Jan', 'de Vries', 'jan.dev@example.nl', '+31201234567', 'Amsterdam, Damrak 10'),
+('Erik', 'Larsson', 'erik.l@example.se', '+46812345678', 'Stockholm, Drottninggatan 50'),
+('Lars', 'Olsen', 'lars.o@example.no', '+4721001000', 'Oslo, Karl Johans gate 25'),
+('Mikko', 'Korhonen', 'mikko.k@example.fi', '+35891234567', 'Helsinki, Esplanadi 15'),
+('Thomas', 'Meier', 'thomas.m@example.ch', '+41441234567', 'Zurich, Bahnhofstrasse 100'),
+('Anna', 'Kowalska', 'anna.k@example.pl', '+48221234567', 'Warsaw, Nowy Świat 20'),
+('Mehmet', 'Yılmaz', 'mehmet.y@example.tr', '+902121234567', 'Istanbul, Istiklal Cd. 50');
+
+-- Satellite (20+ спутников)
+INSERT INTO Satellite (Name, OrbitRadius, OperationalPeriod, CountryCode) VALUES
+('Express-AM5', 35786.00, '15 years', 'RUS'),
+('Intelsat 35e', 35786.00, '18 years', 'USA'),
+('Astra 2G', 35786.00, '15 years', 'GBR'),
+('Eutelsat 5 West B', 35786.00, '15 years', 'FRA'),
+('Astra 1KR', 35786.00, '15 years', 'DEU'),
+('JCSAT-17', 35786.00, '15 years', 'JPN'),
+('ChinaSat 16', 35786.00, '15 years', 'CHN'),
+('GSAT-30', 35786.00, '15 years', 'IND'),
+('Star One D2', 35786.00, '15 years', 'BRA'),
+('Nimiq 6', 35786.00, '15 years', 'CAN'),
+('Optus D3', 35786.00, '15 years', 'AUS'),
+('Satmex 8', 35786.00, '15 years', 'MEX'),
+('Koreasat 7', 35786.00, '15 years', 'KOR'),
+('Hotbird 13G', 35786.00, '15 years', 'ITA'),
+('Hispasat 30W-6', 35786.00, '15 years', 'ESP'),
+('Astra 23.5E', 35786.00, '15 years', 'NLD'),
+('Sirius 4', 35786.00, '15 years', 'SWE'),
+('Thor 6', 35786.00, '15 years', 'NOR'),
+('Hotbird 13F', 35786.00, '15 years', 'FIN'),
+('Eutelsat 7C', 35786.00, '15 years', 'CHE'),
+('Amos-17', 35786.00, '15 years', 'POL'),
+('Türksat 5B', 35786.00, '15 years', 'TUR');
+
+-- TVChannel (20+ каналов)
+INSERT INTO TVChannel (Name, Language, Company, CountryCode) VALUES
+('Первый канал', 'ru', 'VGTRK', 'RUS'),
+('Россия 1', 'ru', 'VGTRK', 'RUS'),
+('НТВ', 'ru', 'Gazprom-Media', 'RUS'),
+('ТНТ', 'ru', 'Gazprom-Media', 'RUS'),
+('СТС', 'ru', 'CTC Media', 'RUS'),
+('CNN', 'en', 'Warner Bros. Discovery', 'USA'),
+('BBC One', 'en', 'BBC', 'GBR'),
+('France 2', 'fr', 'France Télévisions', 'FRA'),
+('ARD', 'de', 'ARD', 'DEU'),
+('NHK General', 'ja', 'NHK', 'JPN'),
+('CCTV-1', 'zh', 'CCTV', 'CHN'),
+('Star Plus', 'hi', 'Disney Star', 'IND'),
+('Globo', 'pt', 'Rede Globo', 'BRA'),
+('CBC', 'en', 'CBC', 'CAN'),
+('ABC', 'en', 'ABC', 'AUS'),
+('Televisa', 'es', 'Televisa', 'MEX'),
+('KBS1', 'ko', 'KBS', 'KOR'),
+('Rai 1', 'it', 'RAI', 'ITA'),
+('La 1', 'es', 'RTVE', 'ESP'),
+('NPO 1', 'nl', 'NPO', 'NLD'),
+('SVT1', 'sv', 'SVT', 'SWE'),
+('NRK1', 'no', 'NRK', 'NOR'),
+('YLE TV1', 'fi', 'YLE', 'FIN'),
+('SRF 1', 'de', 'SRG SSR', 'CHE'),
+('TVP1', 'pl', 'TVP', 'POL'),
+('TRT 1', 'tr', 'TRT', 'TUR');
+
+-- Broadcast (20+ записей)
+INSERT INTO Broadcast (SatelliteId, ChannelId, FrequencyFrom, FrequencyTo, Bandwidth, Modulation, Encryption) VALUES
+(1, 1, 11700.00, 11750.00, 50.00, 'QPSK', FALSE),
+(1, 2, 11750.00, 11800.00, 50.00, 'QPSK', FALSE),
+(2, 6, 12000.00, 12050.00, 50.00, '8PSK', TRUE),
+(3, 7, 11850.00, 11900.00, 50.00, 'QPSK', FALSE),
+(4, 8, 11900.00, 11950.00, 50.00, 'QPSK', FALSE),
+(5, 9, 11950.00, 12000.00, 50.00, 'QPSK', FALSE),
+(6, 10, 12050.00, 12100.00, 50.00, 'QPSK', FALSE),
+(7, 11, 12100.00, 12150.00, 50.00, 'QPSK', FALSE),
+(8, 12, 12150.00, 12200.00, 50.00, '8PSK', TRUE),
+(9, 13, 12200.00, 12250.00, 50.00, 'QPSK', FALSE),
+(10, 14, 12250.00, 12300.00, 50.00, 'QPSK', FALSE),
+(11, 15, 12300.00, 12350.00, 50.00, 'QPSK', FALSE),
+(12, 16, 12350.00, 12400.00, 50.00, 'QPSK', FALSE),
+(13, 17, 12400.00, 12450.00, 50.00, 'QPSK', FALSE),
+(14, 18, 12450.00, 12500.00, 50.00, 'QPSK', FALSE),
+(15, 19, 12500.00, 12550.00, 50.00, 'QPSK', FALSE),
+(16, 20, 12550.00, 12600.00, 50.00, 'QPSK', FALSE),
+(17, 21, 12600.00, 12650.00, 50.00, 'QPSK', FALSE),
+(18, 22, 12650.00, 12700.00, 50.00, 'QPSK', FALSE),
+(19, 23, 12700.00, 12750.00, 50.00, 'QPSK', FALSE),
+(20, 24, 12750.00, 12800.00, 50.00, 'QPSK', FALSE),
+(21, 25, 12800.00, 12850.00, 50.00, 'QPSK', FALSE),
+(22, 26, 12850.00, 12900.00, 50.00, 'QPSK', FALSE);
+
+-- Transponder (20+ записей)
+INSERT INTO Transponder (SatelliteId, Frequency, Polarization, SymbolRate, FEC) VALUES
+(1, 11725.00, 'H', 27500.00, '3/4'),
+(1, 11775.00, 'V', 27500.00, '3/4'),
+(2, 12025.00, 'H', 30000.00, '5/6'),
+(3, 11875.00, 'V', 27500.00, '3/4'),
+(4, 11925.00, 'H', 27500.00, '3/4'),
+(5, 11975.00, 'V', 27500.00, '3/4'),
+(6, 12075.00, 'H', 27500.00, '3/4'),
+(7, 12125.00, 'V', 27500.00, '3/4'),
+(8, 12175.00, 'H', 30000.00, '5/6'),
+(9, 12225.00, 'V', 27500.00, '3/4'),
+(10, 12275.00, 'H', 27500.00, '3/4'),
+(11, 12325.00, 'V', 27500.00, '3/4'),
+(12, 12375.00, 'H', 27500.00, '3/4'),
+(13, 12425.00, 'V', 27500.00, '3/4'),
+(14, 12475.00, 'H', 27500.00, '3/4'),
+(15, 12525.00, 'V', 27500.00, '3/4'),
+(16, 12575.00, 'H', 27500.00, '3/4'),
+(17, 12625.00, 'V', 27500.00, '3/4'),
+(18, 12675.00, 'H', 27500.00, '3/4'),
+(19, 12725.00, 'V', 27500.00, '3/4'),
+(20, 12775.00, 'H', 27500.00, '3/4'),
+(21, 12825.00, 'V', 27500.00, '3/4'),
+(22, 12875.00, 'H', 27500.00, '3/4');
+
+-- Service (20+ сервисов)
+INSERT INTO Service (Name, Description, Price) VALUES
+('Базовый пакет', 'Основные каналы', 199.00),
+('Семейный пакет', 'Для всей семьи', 299.00),
+('Спортивный пакет', 'Спорт 24/7', 399.00),
+('Кино пакет', 'Новинки кино', 349.00),
+('Детский пакет', 'Детские мультфильмы', 149.00),
+('Премиум пакет', 'Все каналы', 599.00),
+('Новостной пакет', 'Только новости', 99.00),
+('Музыкальный пакет', 'Музыкальные каналы', 129.00),
+('Образовательный пакет', 'Обучающие программы', 179.00),
+('Региональный пакет', 'Каналы региона', 159.00),
+('Международный пакет', 'Иностранные каналы', 249.00),
+('HD пакет', 'Высокое качество', 279.00),
+('4K пакет', 'Ультравысокое качество', 499.00),
+('Ретро пакет', 'Старые фильмы и шоу', 119.00),
+('Игровой пакет', 'Каналы про игры', 139.00),
+('Путешествия', 'Каналы о путешествиях', 169.00),
+('Здоровье', 'Медицинские и wellness-каналы', 109.00),
+('Религия', 'Религиозные каналы', 89.00),
+('Авто', 'Авто и техника', 129.00),
+('Наука', 'Научно-популярные каналы', 149.00),
+('Погода', 'Метеоканалы', 79.00),
+('VIP', 'Эксклюзивный контент', 799.00);
+
+-- ChannelInService (20+ записей — по 1–2 канала на сервис)
+INSERT INTO ChannelInService (ServiceId, ChannelId, OrderNumber) VALUES
+(1, 1, 1),
+(1, 2, 2),
+(2, 1, 1),
+(2, 3, 2),
+(2, 4, 3),
+(3, 6, 1),
+(3, 7, 2),
+(4, 1, 1),
+(4, 6, 2),
+(5, 4, 1),
+(6, 1, 1),
+(6, 2, 2),
+(6, 3, 3),
+(6, 4, 4),
+(6, 5, 5),
+(6, 6, 6),
+(7, 6, 1),
+(8, 15, 1),
+(9, 20, 1),
+(10, 1, 1),
+(11, 6, 1),
+(12, 1, 1),
+(13, 1, 1),
+(14, 1, 1),
+(15, 10, 1),
+(16, 13, 1),
+(17, 11, 1),
+(18, 26, 1),
+(19, 9, 1),
+(20, 14, 1),
+(21, 8, 1),
+(22, 1, 1);
+
+-- Subscription (20+ подписок)
+INSERT INTO Subscription (UserId, ServiceId, StartDate, EndDate, IsActive) VALUES
+(1, 1, '2024-01-01', '2025-01-01', TRUE),
+(2, 2, '2024-02-01', '2025-02-01', TRUE),
+(3, 3, '2024-03-01', '2025-03-01', TRUE),
+(4, 4, '2024-04-01', '2025-04-01', TRUE),
+(5, 5, '2024-05-01', '2025-05-01', TRUE),
+(6, 6, '2024-06-01', '2025-06-01', TRUE),
+(7, 7, '2024-07-01', '2025-07-01', TRUE),
+(8, 8, '2024-08-01', '2025-08-01', TRUE),
+(9, 9, '2024-09-01', '2025-09-01', TRUE),
+(10, 10, '2024-10-01', '2025-10-01', TRUE),
+(11, 11, '2024-11-01', '2025-11-01', TRUE),
+(12, 12, '2024-12-01', '2025-12-01', TRUE),
+(13, 13, '2025-01-01', '2026-01-01', TRUE),
+(14, 14, '2025-02-01', '2026-02-01', TRUE),
+(15, 15, '2025-03-01', '2026-03-01', TRUE),
+(16, 16, '2025-04-01', '2026-04-01', TRUE),
+(17, 17, '2025-05-01', '2026-05-01', TRUE),
+(18, 18, '2025-06-01', '2026-06-01', TRUE),
+(19, 19, '2025-07-01', '2026-07-01', TRUE),
+(20, 20, '2025-08-01', '2026-08-01', TRUE),
+(21, 21, '2025-09-01', '2026-09-01', TRUE),
+(22, 22, '2025-10-01', '2026-10-01', TRUE);
+
+-- Receiver (20+ ресиверов)
+INSERT INTO Receiver (Model, SerialNumber, MACAddress, UserId) VALUES
+('SkyLink HD', 'SL1000001', '00:1A:2B:3C:4D:5E', 1),
+('Tricolor 4K', 'TC2000001', '00:1A:2B:3C:4D:5F', 2),
+('DirecTV Genie', 'DT3000001', '00:1A:2B:3C:4D:60', 3),
+('Sky Q', 'SK4000001', '00:1A:2B:3C:4D:61', 4),
+('Orange TV 4K', 'OR5000001', '00:1A:2B:3C:4D:62', 5),
+('Telekom Media Receiver', 'TM6000001', '00:1A:2B:3C:4D:63', 6),
+('NHK Tuner', 'NH7000001', '00:1A:2B:3C:4D:64', 7),
+('CCTV Box', 'CC8000001', '00:1A:2B:3C:4D:65', 8),
+('StarHub', 'SH9000001', '00:1A:2B:3C:4D:66', 9),
+('GloboBox', 'GB10000001', '00:1A:2B:3C:4D:67', 10),
+('Bell Fibe', 'BF11000001', '00:1A:2B:3C:4D:68', 11),
+('Foxtel iQ5', 'FX12000001', '00:1A:2B:3C:4D:69', 12),
+('Televisa Box', 'TV13000001', '00:1A:2B:3C:4D:6A', 13),
+('KT UHD', 'KT14000001', '00:1A:2B:3C:4D:6B', 14),
+('Mediaset Box', 'MS15000001', '00:1A:2B:3C:4D:6C', 15),
+('Movistar UHD', 'MV16000001', '00:1A:2B:3C:4D:6D', 16),
+('Ziggo Mediabox', 'ZG17000001', '00:1A:2B:3C:4D:6E', 17),
+('TV4 Box', 'TV18000001', '00:1A:2B:3C:4D:6F', 18),
+('NRK Box', 'NR19000001', '00:1A:2B:3C:4D:70', 19),
+('YLE Box', 'YL20000001', '00:1A:2B:3C:4D:71', 20),
+('Swisscom TV Box', 'SC21000001', '00:1A:2B:3C:4D:72', 21),
+('Polsat Box', 'PL22000001', '00:1A:2B:3C:4D:73', 22),
+('Digiturk Box', 'DT23000001', '00:1A:2B:3C:4D:74', 23);
+
+-- Antenna (20+ антенн)
+INSERT INTO Antenna (Type, Diameter, LNBType, InstallationDate, UserId) VALUES
+('Параболическая', 0.90, 'Universal', '2023-01-15', 1),
+('Параболическая', 1.20, 'Universal', '2023-02-20', 2),
+('Параболическая', 0.75, 'Standard', '2023-03-10', 3),
+('Параболическая', 0.85, 'Universal', '2023-04-05', 4),
+('Параболическая', 1.00, 'Universal', '2023-05-12', 5),
+('Параболическая', 0.95, 'Universal', '2023-06-18', 6),
+('Параболическая', 0.80, 'Standard', '2023-07-22', 7),
+('Параболическая', 1.10, 'Universal', '2023-08-30', 8),
+('Параболическая', 0.70, 'Standard', '2023-09-14', 9),
+('Параболическая', 0.90, 'Universal', '2023-10-01', 10),
+('Параболическая', 1.05, 'Universal', '2023-11-05', 11),
+('Параболическая', 0.85, 'Standard', '2023-12-12', 12),
+('Параболическая', 0.95, 'Universal', '2024-01-20', 13),
+('Параболическая', 1.00, 'Universal', '2024-02-14', 14),
+('Параболическая', 0.80, 'Standard', '2024-03-18', 15),
+('Параболическая', 0.90, 'Universal', '2024-04-22', 16),
+('Параболическая', 1.10, 'Universal', '2024-05-30', 17),
+('Параболическая', 0.75, 'Standard', '2024-06-10', 18),
+('Параболическая', 0.85, 'Universal', '2024-07-15', 19),
+('Параболическая', 1.00, 'Universal', '2024-08-20', 20),
+('Параболическая', 0.90, 'Standard', '2024-09-25', 21),
+('Параболическая', 0.95, 'Universal', '2024-10-01', 22),
+('Параболическая', 1.05, 'Universal', '2024-10-10', 23);
+
+-- SignalQuality (20+ записей)
+INSERT INTO SignalQuality (ReceiverId, TransponderId, Strength, Quality, MeasurementTime) VALUES
+(1, 1, 85.50, 92.30, '2025-10-15 10:00:00'),
+(2, 2, 78.20, 85.60, '2025-10-15 10:05:00'),
+(3, 3, 90.10, 95.00, '2025-10-15 10:10:00'),
+(4, 4, 82.40, 88.70, '2025-10-15 10:15:00'),
+(5, 5, 88.90, 91.20, '2025-10-15 10:20:00'),
+(6, 6, 75.30, 80.10, '2025-10-15 10:25:00'),
+(7, 7, 86.70, 90.50, '2025-10-15 10:30:00'),
+(8, 8, 91.00, 96.30, '2025-10-15 10:35:00'),
+(9, 9, 79.80, 84.20, '2025-10-15 10:40:00'),
+(10, 10, 83.50, 89.00, '2025-10-15 10:45:00'),
+(11, 11, 87.20, 92.80, '2025-10-15 10:50:00'),
+(12, 12, 80.60, 86.40, '2025-10-15 10:55:00'),
+(13, 13, 89.30, 94.10, '2025-10-15 11:00:00'),
+(14, 14, 76.90, 82.70, '2025-10-15 11:05:00'),
+(15, 15, 92.10, 97.00, '2025-10-15 11:10:00'),
+(16, 16, 84.00, 89.50, '2025-10-15 11:15:00'),
+(17, 17, 81.80, 87.30, '2025-10-15 11:20:00'),
+(18, 18, 88.40, 93.60, '2025-10-15 11:25:00'),
+(19, 19, 77.50, 83.90, '2025-10-15 11:30:00'),
+(20, 20, 90.70, 95.80, '2025-10-15 11:35:00'),
+(21, 21, 85.00, 90.20, '2025-10-15 11:40:00'),
+(22, 22, 82.20, 88.00, '2025-10-15 11:45:00'),
+(23, 23, 89.90, 94.50, '2025-10-15 11:50:00');
+
+-- Contract (20+ договоров)
+INSERT INTO Contract (UserId, ProviderId, ContractNumber, SignDate, TermMonths) VALUES
+(1, 1, 'CNTR-001', '2023-01-01', 12),
+(2, 2, 'CNTR-002', '2023-02-01', 24),
+(3, 3, 'CNTR-003', '2023-03-01', 12),
+(4, 4, 'CNTR-004', '2023-04-01', 18),
+(5, 5, 'CNTR-005', '2023-05-01', 12),
+(6, 6, 'CNTR-006', '2023-06-01', 24),
+(7, 7, 'CNTR-007', '2023-07-01', 12),
+(8, 8, 'CNTR-008', '2023-08-01', 18),
+(9, 9, 'CNTR-009', '2023-09-01', 12),
+(10, 10, 'CNTR-010', '2023-10-01', 24),
+(11, 11, 'CNTR-011', '2023-11-01', 12),
+(12, 12, 'CNTR-012', '2023-12-01', 18),
+(13, 13, 'CNTR-013', '2024-01-01', 12),
+(14, 14, 'CNTR-014', '2024-02-01', 24),
+(15, 15, 'CNTR-015', '2024-03-01', 12),
+(16, 16, 'CNTR-016', '2024-04-01', 18),
+(17, 17, 'CNTR-017', '2024-05-01', 12),
+(18, 18, 'CNTR-018', '2024-06-01', 24),
+(19, 19, 'CNTR-019', '2024-07-01', 12),
+(20, 20, 'CNTR-020', '2024-08-01', 18),
+(21, 21, 'CNTR-021', '2024-09-01', 12),
+(22, 22, 'CNTR-022', '2024-10-01', 24),
+(23, 23, 'CNTR-023', '2024-10-10', 12);
+
+-- Payment (20+ платежей)
+INSERT INTO Payment (SubscriptionId, Amount, PaymentDate, Status) VALUES
+(1, 199.00, '2024-01-01', 'оплачено'),
+(2, 299.00, '2024-02-01', 'оплачено'),
+(3, 399.00, '2024-03-01', 'оплачено'),
+(4, 349.00, '2024-04-01', 'оплачено'),
+(5, 149.00, '2024-05-01', 'оплачено'),
+(6, 599.00, '2024-06-01', 'оплачено'),
+(7, 99.00, '2024-07-01', 'оплачено'),
+(8, 129.00, '2024-08-01', 'оплачено'),
+(9, 179.00, '2024-09-01', 'оплачено'),
+(10, 159.00, '2024-10-01', 'оплачено'),
+(11, 249.00, '2024-11-01', 'ожидает'),
+(12, 279.00, '2024-12-01', 'ожидает'),
+(13, 499.00, '2025-01-01', 'ожидает'),
+(14, 119.00, '2025-02-01', 'ожидает'),
+(15, 139.00, '2025-03-01', 'ожидает'),
+(16, 169.00, '2025-04-01', 'ожидает'),
+(17, 109.00, '2025-05-01', 'ожидает'),
+(18, 89.00, '2025-06-01', 'ожидает'),
+(19, 129.00, '2025-07-01', 'ожидает'),
+(20, 149.00, '2025-08-01', 'ожидает'),
+(21, 79.00, '2025-09-01', 'ожидает'),
+(22, 799.00, '2025-10-01', 'ожидает');
+
+-- EPGEntry (20+ программ)
+INSERT INTO EPGEntry (ChannelId, StartTime, EndTime, Title, Genre) VALUES
+(1, '2025-10-18 18:00:00', '2025-10-18 19:00:00', 'Новости', 'Новости'),
+(1, '2025-10-18 19:00:00', '2025-10-18 20:00:00', 'Вечерний Ургант', 'Развлечения'),
+(2, '2025-10-18 18:30:00', '2025-10-18 19:30:00', 'Документальный фильм', 'Документалистика'),
+(3, '2025-10-18 20:00:00', '2025-10-18 21:00:00', 'Сериал', 'Драма'),
+(4, '2025-10-18 21:00:00', '2025-10-18 22:00:00', 'Комедийное шоу', 'Комедия'),
+(6, '2025-10-18 19:00:00', '2025-10-18 20:00:00', 'World News', 'Новости'),
+(7, '2025-10-18 20:00:00', '2025-10-18 21:00:00', 'BBC Drama', 'Драма'),
+(8, '2025-10-18 21:00:00', '2025-10-18 22:00:00', 'French Cinema', 'Кино'),
+(9, '2025-10-18 18:00:00', '2025-10-18 19:00:00', 'Deutsche Reportage', 'Документалистика'),
+(10, '2025-10-18 19:30:00', '2025-10-18 20:30:00', 'NHK News', 'Новости'),
+(11, '2025-10-18 20:30:00', '2025-10-18 21:30:00', 'CCTV Documentary', 'Документалистика'),
+(12, '2025-10-18 21:30:00', '2025-10-18 22:30:00', 'Bollywood Hits', 'Кино'),
+(13, '2025-10-18 18:00:00', '2025-10-18 19:00:00', 'Jornal Nacional', 'Новости'),
+(14, '2025-10-18 19:00:00', '2025-10-18 20:00:00', 'CBC News', 'Новости'),
+(15, '2025-10-18 20:00:00', '2025-10-18 21:00:00', 'Australian Nature', 'Документалистика'),
+(16, '2025-10-18 21:00:00', '2025-10-18 22:00:00', 'Telenovela', 'Драма'),
+(17, '2025-10-18 18:30:00', '2025-10-18 19:30:00', 'Korean Drama', 'Драма'),
+(18, '2025-10-18 19:30:00', '2025-10-18 20:30:00', 'Italian Opera', 'Музыка'),
+(19, '2025-10-18 20:30:00', '2025-10-18 21:30:00', 'Spanish Football', 'Спорт'),
+(20, '2025-10-18 21:30:00', '2025-10-18 22:30:00', 'Dutch Documentary', 'Документалистика'),
+(21, '2025-10-18 18:00:00', '2025-10-18 19:00:00', 'Swedish News', 'Новости'),
+(22, '2025-10-18 19:00:00', '2025-10-18 20:00:00', 'Norwegian Nature', 'Документалистика'),
+(23, '2025-10-18 20:00:00', '2025-10-18 21:00:00', 'Finnish Music', 'Музыка'),
+(24, '2025-10-18 21:00:00', '2025-10-18 22:00:00', 'Swiss Alps', 'Документалистика');
+
+-- Recording (20+ записей)
+INSERT INTO Recording (UserId, EPGEntryId, FilePath, RecordedAt, Duration) VALUES
+(1, 1, '/recordings/user1/news_20251018.ts', '2025-10-18 18:00:00', '1 hour'),
+(2, 2, '/recordings/user2/urgant_20251018.ts', '2025-10-18 19:00:00', '1 hour'),
+(3, 6, '/recordings/user3/worldnews_20251018.ts', '2025-10-18 19:00:00', '1 hour'),
+(4, 7, '/recordings/user4/bbcdrama_20251018.ts', '2025-10-18 20:00:00', '1 hour'),
+(5, 8, '/recordings/user5/frenchcinema_20251018.ts', '2025-10-18 21:00:00', '1 hour'),
+(6, 9, '/recordings/user6/reportage_20251018.ts', '2025-10-18 18:00:00', '1 hour'),
+(7, 10, '/recordings/user7/nhknews_20251018.ts', '2025-10-18 19:30:00', '1 hour'),
+(8, 11, '/recordings/user8/cctvdoc_20251018.ts', '2025-10-18 20:30:00', '1 hour'),
+(9, 12, '/recordings/user9/bollywood_20251018.ts', '2025-10-18 21:30:00', '1 hour'),
+(10, 13, '/recordings/user10/jornal_20251018.ts', '2025-10-18 18:00:00', '1 hour'),
+(11, 14, '/recordings/user11/cbcnews_20251018.ts', '2025-10-18 19:00:00', '1 hour'),
+(12, 15, '/recordings/user12/nature_20251018.ts', '2025-10-18 20:00:00', '1 hour'),
+(13, 16, '/recordings/user13/telenovela_20251018.ts', '2025-10-18 21:00:00', '1 hour'),
+(14, 17, '/recordings/user14/kdrama_20251018.ts', '2025-10-18 18:30:00', '1 hour'),
+(15, 18, '/recordings/user15/opera_20251018.ts', '2025-10-18 19:30:00', '1 hour'),
+(16, 19, '/recordings/user16/football_20251018.ts', '2025-10-18 20:30:00', '1 hour'),
+(17, 20, '/recordings/user17/docu_20251018.ts', '2025-10-18 21:30:00', '1 hour'),
+(18, 21, '/recordings/user18/swnews_20251018.ts', '2025-10-18 18:00:00', '1 hour'),
+(19, 22, '/recordings/user19/nature_20251018.ts', '2025-10-18 19:00:00', '1 hour'),
+(20, 23, '/recordings/user20/music_20251018.ts', '2025-10-18 20:00:00', '1 hour'),
+(21, 24, '/recordings/user21/alps_20251018.ts', '2025-10-18 21:00:00', '1 hour');
+
+-- Alert (20+ уведомлений)
+INSERT INTO Alert (UserId, Message, CreatedAt, IsRead) VALUES
+(1, 'Подписка истекает через 7 дней', '2025-10-11 10:00:00', FALSE),
+(2, 'Новая программа в избранном', '2025-10-12 11:00:00', TRUE),
+(3, 'Платёж успешно обработан', '2025-10-13 12:00:00', TRUE),
+(4, 'Обновление ПО доступно', '2025-10-14 13:00:00', FALSE),
+(5, 'Низкое качество сигнала', '2025-10-15 14:00:00', FALSE),
+(6, 'Подписка продлена', '2025-10-16 15:00:00', TRUE),
+(7, 'Напоминание: запись завтра', '2025-10-17 16:00:00', FALSE),
+(8, 'Ошибка подключения', '2025-10-10 09:00:00', TRUE),
+(9, 'Скидка на новый пакет', '2025-10-09 08:00:00', FALSE),
+(10, 'Проверьте антенну', '2025-10-08 07:00:00', TRUE),
+(11, 'Новый контент доступен', '2025-10-07 06:00:00', FALSE),
+(12, 'Изменение расписания', '2025-10-06 05:00:00', TRUE),
+(13, 'Подарок за подписку', '2025-10-05 04:00:00', FALSE),
+(14, 'Технические работы', '2025-10-04 03:00:00', TRUE),
+(15, 'Обновление тарифа', '2025-10-03 02:00:00', FALSE),
+(16, 'Напоминание о платеже', '2025-10-02 01:00:00', TRUE),
+(17, 'Сбой записи', '2025-10-01 00:00:00', FALSE),
+(18, 'Новый фильм в пакете', '2025-09-30 23:00:00', TRUE),
+(19, 'Антенна требует обслуживания', '2025-09-29 22:00:00', FALSE),
+(20, 'Подключение нового устройства', '2025-09-28 21:00:00', TRUE),
+(21, 'Изменение пароля', '2025-09-27 20:00:00', FALSE),
+(22, 'Подтверждение email', '2025-09-26 19:00:00', TRUE),
+(23, 'Смена тарифного плана', '2025-09-25 18:00:00', FALSE);
+
+-- Log (20+ записей)
+INSERT INTO Log (EventType, Description, OccurredAt, UserId) VALUES
+('успех', 'Успешный вход в систему', '2025-10-18 08:00:00', 1),
+('ошибка', 'Ошибка подключения к спутнику', '2025-10-18 08:05:00', 2),
+('успех', 'Платёж обработан', '2025-10-18 08:10:00', 3),
+('успех', 'Запись создана', '2025-10-18 08:15:00', 4),
+('ошибка', 'Не удалось обновить EPG', '2025-10-18 08:20:00', 5),
+('успех', 'Подписка активирована', '2025-10-18 08:25:00', 6),
+('успех', 'Устройство подключено', '2025-10-18 08:30:00', 7),
+('ошибка', 'Недостаточно средств', '2025-10-18 08:35:00', 8),
+('успех', 'Настройки сохранены', '2025-10-18 08:40:00', 9),
+('успех', 'Антенна настроена', '2025-10-18 08:45:00', 10),
+('ошибка', 'Сбой записи', '2025-10-18 08:50:00', 11),
+('успех', 'Пакет обновлён', '2025-10-18 08:55:00', 12),
+('успех', 'Email подтверждён', '2025-10-18 09:00:00', 13),
+('ошибка', 'MAC-адрес уже используется', '2025-10-18 09:05:00', 14),
+('успех', 'Контракт подписан', '2025-10-18 09:10:00', 15),
+('успех', 'Сигнал восстановлен', '2025-10-18 09:15:00', 16),
+('ошибка', 'Тайм-аут соединения', '2025-10-18 09:20:00', 17),
+('успех', 'Новый пользователь зарегистрирован', '2025-10-18 09:25:00', 18),
+('успех', 'Пароль изменён', '2025-10-18 09:30:00', 19),
+('ошибка', 'Неверный код страны', '2025-10-18 09:35:00', 20),
+('успех', 'Данные экспортированы', '2025-10-18 09:40:00', 21),
+('успех', 'Резервное копирование завершено', '2025-10-18 09:45:00', 22),
+('ошибка', 'Файл записи повреждён', '2025-10-18 09:50:00', 23);
+
+-- SystemSetting (20+ настроек)
+INSERT INTO SystemSetting (SettingKey, SettingValue, Description, LastModified) VALUES
+('default_language', 'ru', 'Язык по умолчанию', '2025-10-18 00:00:00'),
+('timezone', 'Europe/Moscow', 'Часовой пояс', '2025-10-18 00:00:00'),
+('max_recordings', '100', 'Макс. число записей', '2025-10-18 00:00:00'),
+('auto_update', 'true', 'Автообновление', '2025-10-18 00:00:00'),
+('epg_days', '7', 'Дней в EPG', '2025-10-18 00:00:00'),
+('signal_threshold', '70', 'Порог сигнала (%)', '2025-10-18 00:00:00'),
+('encryption_enabled', 'true', 'Шифрование включено', '2025-10-18 00:00:00'),
+('log_retention_days', '30', 'Хранение логов (дней)', '2025-10-18 00:00:00'),
+('default_service', '1', 'ID сервиса по умолчанию', '2025-10-18 00:00:00'),
+('receiver_timeout', '60', 'Таймаут ресивера (сек)', '2025-10-18 00:00:00'),
+('alert_email', 'true', 'Оповещения по email', '2025-10-18 00:00:00'),
+('recording_format', 'ts', 'Формат записи', '2025-10-18 00:00:00'),
+('ui_theme', 'dark', 'Тема интерфейса', '2025-10-18 00:00:00'),
+('max_users', '10000', 'Макс. число пользователей', '2025-10-18 00:00:00'),
+('support_phone', '+78001234567', 'Телефон поддержки', '2025-10-18 00:00:00'),
+('currency', 'RUB', 'Валюта', '2025-10-18 00:00:00'),
+('backup_enabled', 'true', 'Резервное копирование', '2025-10-18 00:00:00'),
+('debug_mode', 'false', 'Режим отладки', '2025-10-18 00:00:00'),
+('max_bandwidth', '100', 'Макс. полоса (МГц)', '2025-10-18 00:00:00'),
+('default_country', 'RUS', 'Страна по умолчанию', '2025-10-18 00:00:00');
